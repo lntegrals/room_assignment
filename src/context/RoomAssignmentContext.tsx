@@ -20,10 +20,13 @@ interface RoomAssignmentContextType {
     unassignRoom: (roomNumber: number) => void;
     getStats: () => { selected: number; assigned: number; left: number };
     resetAll: () => void;
+    clearSchedule: () => void;
     reorderRooms: (activeIdx: number, overIdx: number) => void;
     activePTs: PTName[];
     toggleActivePT: (pt: PTName) => void;
     updateRoomPosition: (roomNumber: number, position: { x: number; y: number }) => void;
+    undo: () => void;
+    canUndo: boolean;
 }
 
 const RoomAssignmentContext = createContext<RoomAssignmentContextType | undefined>(undefined);
@@ -58,6 +61,8 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
         return INITIAL_ROOMS;
     });
 
+    const [history, setHistory] = useState<Room[][]>([]);
+
     useEffect(() => {
         localStorage.setItem('room-assignments-mvp', JSON.stringify(rooms));
     }, [rooms]);
@@ -77,6 +82,26 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('active-pts-v3', JSON.stringify(activePTs));
     }, [activePTs]);
 
+    const addToHistory = () => {
+        setHistory(prev => {
+            const newHistory = [...prev, rooms];
+            if (newHistory.length > 50) newHistory.shift(); // Limit history
+            return newHistory;
+        });
+    };
+
+    const undo = () => {
+        setHistory(prev => {
+            if (prev.length === 0) return prev;
+            const newHistory = [...prev];
+            const previousState = newHistory.pop();
+            if (previousState) {
+                setRooms(previousState);
+            }
+            return newHistory;
+        });
+    };
+
     const toggleActivePT = (pt: PTName) => {
         setActivePTs(prev =>
             prev.includes(pt)
@@ -86,39 +111,52 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
     };
 
     const updateRoomPosition = (roomNumber: number, position: { x: number; y: number }) => {
+        // Position isn't usually undone, so we don't snapshot here? 
+        // Or should we? Let's skip history for pure layout changes for now to reduce noise 
+        // unless requested.
         setRooms(prev => prev.map(r => r.number === roomNumber ? { ...r, position } : r));
     };
 
     const toggleRoomActive = (roomNumber: number) => {
+        addToHistory();
         setRooms(prev => prev.map(room =>
             room.number === roomNumber
-                ? { ...room, isActive: !room.isActive, assignedTo: (!room.isActive ? room.assignedTo : null) } // optional: clear assignment if deactivated? 
-                // Logic: If deactivating, should we keep assignment? 
-                // Requirement: "active rooms ... assign them". If inactive, cannot be assigned.
-                // Let's clear assignment if deactivated to be safe/logical.
+                ? { ...room, isActive: !room.isActive, assignedTo: (!room.isActive ? room.assignedTo : null) }
                 : room
         ).map(r => r.number === roomNumber && !r.isActive ? { ...r, assignedTo: null } : r));
     };
 
     const assignRoom = (roomNumber: number, pt: PTName) => {
+        addToHistory();
         setRooms(prev => prev.map(room =>
             room.number === roomNumber ? { ...room, assignedTo: pt } : room
         ));
     };
 
     const unassignRoom = (roomNumber: number) => {
+        addToHistory();
         setRooms(prev => prev.map(room =>
             room.number === roomNumber ? { ...room, assignedTo: null } : room
         ));
     };
 
     const resetAll = () => {
-        if (confirm('Are you sure you want to reset all data?')) {
+        if (confirm('Are you sure you want to fully reset everything to default (including map)?')) {
+            addToHistory();
             setRooms(INITIAL_ROOMS);
         }
     };
 
+    const clearSchedule = () => {
+        if (confirm('Are you sure you want to clear the daily schedule? This keeps your map layout.')) {
+            addToHistory();
+            setRooms(prev => prev.map(r => ({ ...r, isActive: false, assignedTo: null })));
+        }
+    };
+
     const reorderRooms = (activeIdx: number, overIdx: number) => {
+        // Reordering in active list might not be relevant anymore with Map, but keeping for safety
+        addToHistory();
         setRooms(prev => {
             const newRooms = [...prev];
             const [moved] = newRooms.splice(activeIdx, 1);
@@ -138,7 +176,21 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <RoomAssignmentContext.Provider value={{ rooms, toggleRoomActive, assignRoom, unassignRoom, getStats, resetAll, reorderRooms, activePTs, toggleActivePT, updateRoomPosition }}>
+        <RoomAssignmentContext.Provider value={{
+            rooms,
+            toggleRoomActive,
+            assignRoom,
+            unassignRoom,
+            getStats,
+            resetAll,
+            clearSchedule,
+            reorderRooms,
+            activePTs,
+            toggleActivePT,
+            updateRoomPosition,
+            undo,
+            canUndo: history.length > 0
+        }}>
             {children}
         </RoomAssignmentContext.Provider>
     );

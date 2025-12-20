@@ -5,13 +5,71 @@ import { DashboardStats } from './components/DashboardStats';
 import { UnassignedList } from './components/UnassignedList';
 import { PTColumns } from './components/PTColumns';
 import { PrintSchedule } from './components/PrintSchedule';
-import { ClipboardList, Trash2, Printer, LayoutGrid, FileText } from 'lucide-react';
+import { ClipboardList, Trash2, Printer, LayoutGrid, FileText, Download } from 'lucide-react';
 import { useRoomAssignment } from './context/RoomAssignmentContext';
+
+import {
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  useSensor,
+  useSensors,
+  PointerSensor,
+  TouchSensor
+} from '@dnd-kit/core';
+import { createPortal } from 'react-dom';
 
 function App() {
   console.log("App component rendering...");
-  const { resetAll } = useRoomAssignment();
+  const { resetAll, clearSchedule, undo, canUndo, assignRoom, unassignRoom, rooms } = useRoomAssignment();
   const [viewMode, setViewMode] = useState<'editor' | 'schedule'>('editor');
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor)
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveDragId(null);
+
+    if (!over) return;
+
+    const roomNumber = active.data.current?.roomNumber;
+    if (!roomNumber) return;
+
+    const overId = over.id as string; // 'unassigned-list' or 'pt-{PTName}'
+
+    if (overId === 'unassigned-list') {
+      unassignRoom(roomNumber);
+    } else if (overId.startsWith('pt-')) {
+      const ptName = overId.replace('pt-', '') as any;
+      assignRoom(roomNumber, ptName);
+    }
+  };
+
+  const handleDragStart = (event: any) => {
+    setActiveDragId(event.active.id);
+  };
+
+  const handleExportCSV = () => {
+    // Header
+    let csv = "Room,Assigned To,Active\n";
+    // Rows
+    rooms.filter(r => r.isActive).forEach(r => {
+      csv += `${r.number},${r.assignedTo || 'Unassigned'},Yes\n`;
+    });
+
+    // Download
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `room-schedule-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
 
   if (viewMode === 'schedule') {
     return (
@@ -58,7 +116,15 @@ function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            {canUndo && (
+              <button
+                onClick={undo}
+                className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-md hover:bg-slate-700 transition-colors animate-in fade-in"
+              >
+                Undo
+              </button>
+            )}
             <button
               onClick={() => setViewMode('schedule')}
               className="hidden md:flex items-center gap-2 bg-teal-50 text-teal-700 px-3 py-1.5 rounded-md hover:bg-teal-100 transition-colors text-sm font-medium border border-teal-200"
@@ -66,10 +132,16 @@ function App() {
               <FileText className="w-4 h-4" /> View Schedule
             </button>
             <button
-              onClick={resetAll}
-              className="text-xs text-slate-400 hover:text-red-500 flex items-center gap-1 transition-colors"
+              onClick={clearSchedule}
+              className="text-xs text-orange-600 hover:text-orange-700 flex items-center gap-1 transition-colors border border-orange-200 bg-orange-50 px-2 py-1 rounded"
             >
-              <Trash2 className="w-3 h-3" /> Reset
+              <Trash2 className="w-3 h-3" /> Clear Day
+            </button>
+            <button
+              onClick={handleExportCSV}
+              className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1 transition-colors"
+            >
+              <Download className="w-3 h-3" /> Export
             </button>
           </div>
         </div>
@@ -92,18 +164,35 @@ function App() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-12">
-            <UnassignedList />
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-12">
+              <UnassignedList />
+            </div>
           </div>
-        </div>
 
-        <div className="border-t border-slate-200 my-8" />
+          <div className="border-t border-slate-200 my-8" />
 
-        {/* Overview Section */}
-        <section>
-          <PTColumns />
-        </section>
+          {/* Overview Section */}
+          <section>
+            <PTColumns />
+          </section>
+
+          {createPortal(
+            <DragOverlay>
+              {activeDragId ? (
+                <div className="bg-white p-3 rounded shadow-xl border-2 border-teal-500 font-bold opacity-90 w-32 text-center pointer-events-none">
+                  Room...
+                </div>
+              ) : null}
+            </DragOverlay>,
+            document.body
+          )}
+        </DndContext>
 
         {/* Mobile Floating Action Button */}
         <button

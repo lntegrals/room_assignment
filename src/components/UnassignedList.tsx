@@ -3,10 +3,16 @@ import { useRoomAssignment, type PTName } from '../context/RoomAssignmentContext
 import { Card } from './ui/Card';
 import { UserCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useDroppable } from '@dnd-kit/core';
+import { DraggableAssignmentCard } from './ui/DraggableAssignmentCard';
 
 export function UnassignedList() {
     const { rooms, assignRoom, activePTs } = useRoomAssignment();
     const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
+
+    const { setNodeRef, isOver } = useDroppable({
+        id: 'unassigned-list',
+    });
 
     const unassignedRooms = rooms.filter(r => r.isActive && r.assignedTo === null);
 
@@ -19,8 +25,8 @@ export function UnassignedList() {
 
     if (unassignedRooms.length === 0) {
         return (
-            <div className="text-center p-8 text-slate-400 border-2 border-dashed border-slate-200 rounded-lg">
-                All active rooms assigned!
+            <div ref={setNodeRef} className={cn("text-center p-8 text-slate-400 border-2 border-dashed border-slate-200 rounded-lg transition-colors", isOver ? "bg-slate-100 border-slate-400" : "")}>
+                All active rooms assigned! (Drag here to unassign)
             </div>
         );
     }
@@ -30,9 +36,17 @@ export function UnassignedList() {
             <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                 Assign Rooms <span className="text-sm font-normal text-slate-400">({unassignedRooms.length})</span>
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div ref={setNodeRef} className={cn(
+                "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4 rounded-xl border-2 border-transparent transition-colors",
+                isOver ? "bg-slate-100 border-slate-300" : "bg-transparent"
+            )}>
                 {unassignedRooms.map((room) => (
-                    <div key={room.number} className="relative group">
+                    <DraggableAssignmentCard
+                        key={room.number}
+                        id={`room-${room.number}`}
+                        roomNumber={room.number}
+                        className="relative group"
+                    >
                         <Card
                             className={cn(
                                 "p-4 cursor-pointer transition-all duration-200 hover:shadow-md border-amber-200 bg-amber-50/50 hover:border-amber-400",
@@ -44,10 +58,10 @@ export function UnassignedList() {
                                 <span className="text-2xl font-bold text-amber-900">Room {room.number}</span>
                                 <UserCheck className="w-5 h-5 text-amber-400 mb-1" />
                             </div>
-                            <div className="text-xs text-amber-700 mt-1">Click to assign</div>
+                            <div className="text-xs text-amber-700 mt-1">Click/Drag to assign</div>
                         </Card>
 
-                        {/* Popover / Dropdown for PT Selection */}
+                        {/* Popover / Dropdown for CLICK fallback */}
                         {selectedRoomId === room.number && (
                             <div className="absolute top-full left-0 right-0 mt-2 z-10 bg-white rounded-xl shadow-xl border border-slate-100 p-2 animate-in fade-in zoom-in-95 duration-150 w-[200px] md:w-full min-w-[200px]">
                                 <div className="text-xs font-semibold text-slate-400 mb-2 px-2 uppercase tracking-wider">Assign to:</div>
@@ -67,7 +81,7 @@ export function UnassignedList() {
                                 </div>
                             </div>
                         )}
-                    </div>
+                    </DraggableAssignmentCard>
                 ))}
             </div>
         </div>
