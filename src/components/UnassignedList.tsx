@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
-import { useRoomAssignment, PT_NAMES, type PTName } from '../context/RoomAssignmentContext';
+import { useState } from 'react';
+import { useRoomAssignment, type PTName } from '../context/RoomAssignmentContext';
 import { Card } from './ui/Card';
 import { UserCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 export function UnassignedList() {
-    const { rooms, assignRoom } = useRoomAssignment();
+    const { rooms, assignRoom, activePTs } = useRoomAssignment();
     const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
 
     const unassignedRooms = rooms.filter(r => r.isActive && r.assignedTo === null);
@@ -52,7 +52,7 @@ export function UnassignedList() {
                             <div className="absolute top-full left-0 right-0 mt-2 z-10 bg-white rounded-xl shadow-xl border border-slate-100 p-2 animate-in fade-in zoom-in-95 duration-150 w-[200px] md:w-full min-w-[200px]">
                                 <div className="text-xs font-semibold text-slate-400 mb-2 px-2 uppercase tracking-wider">Assign to:</div>
                                 <div className="grid grid-cols-2 gap-2">
-                                    {PT_NAMES.map((pt) => (
+                                    {activePTs.map((pt) => (
                                         <button
                                             key={pt}
                                             onClick={(e) => {
