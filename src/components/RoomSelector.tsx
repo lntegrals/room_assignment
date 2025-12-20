@@ -38,7 +38,7 @@ function DraggableRoom({ room }: { room: any }) {
             className="touch-none"
         >
             <button
-                onClick={(e) => {
+                onClick={() => {
                     // Prevent drag vs click issues? 
                     // Dnd-kit usually handles this; if not dragging, click fires.
                     toggleRoomActive(room.number);
