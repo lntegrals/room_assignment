@@ -21,7 +21,7 @@ import { createPortal } from 'react-dom';
 
 function App() {
   console.log("App component rendering...");
-  const { resetAll, clearSchedule, undo, canUndo, assignRoom, unassignRoom, rooms } = useRoomAssignment();
+  const { clearSchedule, undo, canUndo, assignRoom, unassignRoom, rooms } = useRoomAssignment();
   const [viewMode, setViewMode] = useState<'editor' | 'schedule'>('editor');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
