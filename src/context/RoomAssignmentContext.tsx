@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+// V5 Types
+import type { Assignment, RoomEntry } from '../lib/types';
 
 export type PTName = 'Melissa' | 'Janet' | 'Sharon' | 'Scott' | 'Amy' | 'Nick' | 'Ben' | 'Sarah' | 'Mike' | 'Emily' | 'David' | 'Jessica';
 export const PT_NAMES: PTName[] = [
@@ -11,6 +13,11 @@ export interface Room {
     isActive: boolean;
     assignedTo: PTName | null;
     position?: { x: number; y: number };
+    // V5: OCR Metadata
+    doctor?: string;
+    procedure?: string;
+    category?: RoomEntry['category'];
+    confidence?: number;
 }
 
 interface RoomAssignmentContextType {
@@ -27,6 +34,7 @@ interface RoomAssignmentContextType {
     updateRoomPosition: (roomNumber: number, position: { x: number; y: number }) => void;
     undo: () => void;
     canUndo: boolean;
+    applyAutoAssignments: (assignment: Assignment, parsedMetaData: RoomEntry[]) => void;
 }
 
 const RoomAssignmentContext = createContext<RoomAssignmentContextType | undefined>(undefined);
@@ -111,9 +119,6 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
     };
 
     const updateRoomPosition = (roomNumber: number, position: { x: number; y: number }) => {
-        // Position isn't usually undone, so we don't snapshot here? 
-        // Or should we? Let's skip history for pure layout changes for now to reduce noise 
-        // unless requested.
         setRooms(prev => prev.map(r => r.number === roomNumber ? { ...r, position } : r));
     };
 
@@ -150,12 +155,19 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
     const clearSchedule = () => {
         if (confirm('Are you sure you want to clear the daily schedule? This keeps your map layout.')) {
             addToHistory();
-            setRooms(prev => prev.map(r => ({ ...r, isActive: false, assignedTo: null })));
+            setRooms(prev => prev.map(r => ({
+                ...r,
+                isActive: false,
+                assignedTo: null,
+                doctor: undefined,
+                procedure: undefined,
+                category: undefined,
+                confidence: undefined
+            })));
         }
     };
 
     const reorderRooms = (activeIdx: number, overIdx: number) => {
-        // Reordering in active list might not be relevant anymore with Map, but keeping for safety
         addToHistory();
         setRooms(prev => {
             const newRooms = [...prev];
@@ -163,6 +175,43 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
             newRooms.splice(overIdx, 0, moved);
             return newRooms;
         });
+    };
+
+    // V5: Auto-Assign
+    const applyAutoAssignments = (assignment: Assignment, parsedMetaData: RoomEntry[]) => {
+        addToHistory();
+        setRooms(prev => prev.map(room => {
+            const meta = parsedMetaData.find(p => p.room === room.number);
+
+            // Check if this room is assigned to anyone in the new assignment
+            let newOwner: PTName | null = null;
+            for (const [pt, roomsArr] of Object.entries(assignment)) {
+                if (roomsArr.includes(room.number)) {
+                    newOwner = pt as PTName;
+                    break;
+                }
+            }
+
+            if (meta) {
+                // It was found in OCR
+                return {
+                    ...room,
+                    isActive: true, // It exists on the sheet, so it's active
+                    assignedTo: newOwner, // might be null if not assigned
+                    doctor: meta.doctor,
+                    procedure: meta.procedure,
+                    category: meta.category,
+                    confidence: meta.confidence
+                };
+            } else {
+                // Not in OCR, deactivate to match the sheet
+                return {
+                    ...room,
+                    isActive: false,
+                    assignedTo: null
+                };
+            }
+        }));
     };
 
     const getStats = () => {
@@ -189,7 +238,8 @@ export function RoomAssignmentProvider({ children }: { children: ReactNode }) {
             toggleActivePT,
             updateRoomPosition,
             undo,
-            canUndo: history.length > 0
+            canUndo: history.length > 0,
+            applyAutoAssignments
         }}>
             {children}
         </RoomAssignmentContext.Provider>

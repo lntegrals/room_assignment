@@ -4,8 +4,9 @@ import { StaffSelector } from './components/StaffSelector';
 import { DashboardStats } from './components/DashboardStats';
 import { UnassignedList } from './components/UnassignedList';
 import { PTColumns } from './components/PTColumns';
+import { ScheduleWizard } from './components/scheduler/ScheduleWizard';
 import { PrintSchedule } from './components/PrintSchedule';
-import { ClipboardList, Trash2, Printer, LayoutGrid, FileText, Download } from 'lucide-react';
+import { ClipboardList, Trash2, Printer, LayoutGrid, FileText, Download, Wand2 } from 'lucide-react';
 import { useRoomAssignment } from './context/RoomAssignmentContext';
 
 import {
@@ -24,6 +25,7 @@ function App() {
   const { clearSchedule, undo, canUndo, assignRoom, unassignRoom, rooms } = useRoomAssignment();
   const [viewMode, setViewMode] = useState<'editor' | 'schedule'>('editor');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -143,9 +145,18 @@ function App() {
             >
               <Download className="w-3 h-3" /> Export
             </button>
+            <div className="h-6 w-px bg-slate-200 mx-2" />
+            <button
+              onClick={() => setIsWizardOpen(true)}
+              className="flex items-center gap-2 bg-indigo-600 text-white px-3 py-1.5 rounded-md hover:bg-indigo-700 transition-all shadow-sm text-sm font-medium animate-in fade-in"
+            >
+              <Wand2 className="w-4 h-4" /> Auto Schedule
+            </button>
           </div>
         </div>
       </header>
+
+      {isWizardOpen && <ScheduleWizard onClose={() => setIsWizardOpen(false)} />}
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
